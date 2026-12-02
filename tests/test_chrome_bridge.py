@@ -215,6 +215,39 @@ class ChromeBridgeTests(unittest.TestCase):
             self.assertTrue(result['success'])
             self.assertFalse((root/'request.json').exists())
 
+    def test_registration_delivers_large_mail_snapshot_to_the_app(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(bridge, 'root', return_value=Path(folder)), \
+             patch.object(bridge, 'register_host'):
+            root = Path(folder)
+            bridge.install_extension()
+            version = bridge.ready_package()['version']
+            bridge.atomic_json(root/'loaded.json', {'version':version})
+            registration = {'requestId':'00000000-0000-4000-8000-000000000001',
+                            'registrationId':'00000000-0000-4000-8000-000000000002',
+                            'orderNumber':'FIXTURE','includeMail':True}
+            workbook_url = 'https://5rmarketing-my.sharepoint.com/a?sourcedoc={00000000-0000-4000-8000-000000000003}'
+            snapshot = {'registrationId':registration['registrationId'], 'row':12,'worksheetId':'fixture-sheet',
+                        'html':'<table style="border-collapse:collapse">'+('<tr>'+('<td>'+('ÆØÅ ' * 45)+'</td>')*32+'</tr>')*3+'</table>',
+                        'text':'Synthetic sample'}
+
+            def respond(_):
+                stdin, stdout = io.BytesIO(), io.BytesIO()
+                receipt = {'type':'result','status':'registered','scriptVersion':4,'success':True,'worksheetName':'Salg',
+                           **registration, 'row':snapshot['row'],'worksheetId':snapshot['worksheetId'],'mail':snapshot}
+                bridge.write_frame(stdin, {'type':'poll','extensionVersion':version})
+                bridge.write_frame(stdin, receipt)
+                self.assertGreater(stdin.tell(), bridge.LIMIT)
+                stdin.seek(0)
+                with patch.object(bridge,'prepare_native_stdio'), \
+                     patch.object(bridge.sys,'stdin',SimpleNamespace(buffer=stdin)), patch.object(bridge.sys,'stdout',SimpleNamespace(buffer=stdout)):
+                    bridge.native_main('chrome-extension://'+bridge.extension_id()+'/')
+
+            with patch.object(bridge.time,'sleep',side_effect=respond):
+                result = bridge.run_registration({'action':'chrome-register','workbookUrl':workbook_url,'registration':registration})
+            self.assertTrue(result['success'])
+            self.assertEqual(result['mail'],snapshot)
+            self.assertFalse((root/'response.json').exists())
+
     def test_setup_progress_is_bound_and_report_is_redacted(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);request={'requiredExtensionVersion':'0.1.14','type':'install','requestId':'fresh','registration':{'isTest':True,'requestId':'fresh'},'expiresAt':time.time()+30,'workbookUrl':'https://5rmarketing-my.sharepoint.com/a?sourcedoc={535121b9-ed93-447b-9f89-7e8d575d03e4}'}

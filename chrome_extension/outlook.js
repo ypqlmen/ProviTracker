@@ -39,8 +39,11 @@ async function selectOutlookTab(job) {
     const tab=await chrome.tabs.get(saved), url=await tabAddress(tab);
     if(!tab.incognito && url && (isOutlookOrigin(url.origin) && isOutlookEntry(url.pathname) || loginOrigins.includes(url.origin)))return tab;
   }catch{}
+  return openOutlookTab(job.operation==='connect');
+}
+async function openOutlookTab(active) {
   const origin=(await chrome.storage.local.get('outlookOrigin')).outlookOrigin;
-  const tab=await chrome.tabs.create({url:isOutlookOrigin(origin) ? origin+'/mail/' : base,active:job.operation==='connect'});
+  const tab=await chrome.tabs.create({url:isOutlookOrigin(origin) ? origin+'/mail/' : base,active});
   await chrome.storage.session.set({outlookTab:tab.id});return tab;
 }
 export function outlookStep(request) {
@@ -114,8 +117,14 @@ export function outlookStep(request) {
     if(!location.pathname.startsWith('/mail/sentitems'))return {waiting:'sent-folder'};
     const rows=[...document.querySelectorAll('[role="option"][data-convid]')].filter(visible);
     const keys=rows.map(row=>row.getAttribute('data-convid')).filter(key=>typeof key==='string' && key.length>10 && key.length<1000);
+    if(request.operation==='sent-baseline'){
+      const emptyLabels=['There are no items to show in this view.','Nothing to show here','No items to show','Der er ingen elementer at vise i denne visning.','Intet at vise her'];
+      const empty=rows.length===0 && [...document.querySelectorAll('h1,h2,h3,[role="status"],span')].some(el=>
+        el.children.length===0 && visible(el) && emptyLabels.includes(label(el)));
+      if(!keys.length && !empty)return {waiting:'sent-list'};
+      return {baseline:[...new Set(keys)]};
+    }
     if(!keys.length)return {waiting:'sent-list'};
-    if(request.operation==='sent-baseline')return {baseline:[...new Set(keys)]};
     if(request.operation==='sent-list'){
       const candidates=rows.filter(row=>!request.baseline.includes(row.getAttribute('data-convid')) && [...row.querySelectorAll('span')].some(el=>visible(el) && norm(el.textContent)==='salgs reg'));
       if(!candidates.length)return {waiting:'sent-copy'};
@@ -296,9 +305,16 @@ export async function startOutlook(job,finish,current,{protectTab=async()=>{},pr
           if(!job.waking){job.waking=true;await chrome.tabs.update(tab.id,{active:true});}
           return;
         }
-        tryAnotherTab('mail-sleeping','Åbn Outlook-fanen i Chrome én gang for at genoptage mailforbindelsen.');return;
+        if(job.phase==='identity' && !job.candidates.length && !job.openedBackgroundFallback){
+          job.openedBackgroundFallback=true;
+          const replacement=await openOutlookTab(false);
+          job.tabId=replacement.id;
+          job.existingTab=false;
+          return;
+        }
+        tryAnotherTab('mail-sleeping','Outlook-fanen er i dvale. Mailen afventer, til Outlook svarer igen.');return;
       }
-      if(!job.existingTab)await protectTab(tab);
+      if(job.protectedTabId!==tab.id){await protectTab(tab);job.protectedTabId=tab.id;}
       const navigate=['sent-baseline','sent-list'].includes(job.phase) && job.sentNavigation!==job.phase;
       const args={operation:navigate?'navigate-sent':job.phase,requestId:job.requestId,expectedSender:job.expectedSender,
         recipient:job.mail?.recipient,html:job.mail?.html,text:job.mail?.text,baseline:job.baseline || [],candidate:job.candidate,

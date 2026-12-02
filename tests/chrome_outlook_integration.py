@@ -21,7 +21,7 @@ for(const flag of ['chipMode','tamperTo','noToast'])Object.defineProperty(window
 window.sent=JSON.parse(localStorage.getItem('sent') || '[]');
 function card(recipient){if(document.querySelector('#card'))return;const panel=document.createElement('aside');panel.id='card';const address=document.createElement('button');address.setAttribute('aria-label','Mail (arbejde): '+recipient);address.textContent=recipient;const close=document.createElement('button');close.textContent='Luk';close.onclick=()=>panel.remove();panel.append(address,close);document.body.append(panel)}
 function renderSent(){const list=document.getElementById('mail-list');list.replaceChildren();
- const old=document.createElement('div');old.setAttribute('role','option');old.setAttribute('data-convid','fixture-existing-old');old.textContent='Earlier message';list.append(old);
+ if(!sent.length){const empty=document.createElement('span');empty.textContent='Nothing to show here';list.append(empty);}
  for(const item of [...sent].reverse().filter(item=>item.available)){
   const row=document.createElement('div');row.setAttribute('role','option');row.setAttribute('data-convid',item.key);row.innerHTML='<span>Recipient</span> <span>salgs reg</span>';list.prepend(row);
   row.onclick=()=>{history.replaceState(null,'','/mail/sentitems/id/'+encodeURIComponent(item.key));document.getElementById('read').innerHTML='<div role="heading">salgs reg</div><div role="presentation" aria-label="Til: Recipient"><span role="button" tabindex="0" data-lpc-hover-target-id="fixture">Recipient</span></div><div id="copy">'+item.html+'</div>';document.querySelector('[data-lpc-hover-target-id]').onclick=()=>card(item.recipient)};

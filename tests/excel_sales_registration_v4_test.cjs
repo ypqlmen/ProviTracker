@@ -2,9 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const {stripTypeScriptTypes} = require('node:module');
-const ctx = {console:{log(){}}, ExcelScript:{SpecialCellType:{formulas:'formulas'},RangeCopyType:{formats:'formats'},SheetVisibility:{veryHidden:'veryHidden'}}};
+const officeLogs=[];
+const ctx = {console:{log(value){officeLogs.push(value);}}, ExcelScript:{SpecialCellType:{formulas:'formulas'},RangeCopyType:{formats:'formats'},SheetVisibility:{veryHidden:'veryHidden'}}};
 vm.createContext(ctx);
 vm.runInContext(stripTypeScriptTypes(fs.readFileSync('chrome_extension/excel_online_sales_registration_v4.ts','utf8')),ctx);
+const receiptReader=vm.runInThisContext(fs.readFileSync('chrome_extension/office_ui.js','utf8').replace('export function officeStep','(function officeStep')+')');
 const headers = ['Dato','Initialer','OSE-nr','Cvr nr.','Firmanavn','Telefon',
 'Business GO 1000 GB 24+36 mdr.','Business GO 1000 GB 36 mdr. + Hardware',
 'Business GO 200 GB 36 mdr.','200 GB MBB + Hardware','1000 GB MBB u. Hardware & m. Hardware',
@@ -52,7 +54,20 @@ function fixture(customHeaders=headers, initialName='Salg ÆØÅ', inputRows=nul
 }
 const uid=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const payload={worksheetName:'Salg ÆØÅ',registrationId:uid(1),requestId:uid(2),date:'07.10.2026',sellerInitials:'TEST',orderNumber:'BISS',cvrNumber:'00123456',companyName:'=FAKE',phoneNumber:'00112233',note:'ÆØÅ',items:[{key:'mobil_25gb_36',quantity:8},{key:'til_datakort',productName:'Datakort',quantity:2}]};
-const run=(f,p=payload)=>JSON.parse(ctx.main(f.workbook,JSON.stringify(p)));
+function readConsoleReceipt(p, logs) {
+  const nodes=logs.map(line=>({textContent:'Oplysninger: '+line}));
+  const scriptTitle={textContent:'ProviTrackerSalesRegistrationV4',children:[],getAttribute:()=>null};
+  global.location={origin:'https://fa000000043.mro1cdnstorage.public.onecdn.static.microsoft',pathname:'/index.html'};
+  global.document={querySelectorAll:selector=>selector==='[role="listitem"]'?nodes:[scriptTitle],querySelector:()=>null,
+    body:{textContent:'ProviTrackerSalesRegistrationV4'}};
+  try {return receiptReader('receipt',JSON.stringify(p));}
+  finally {delete global.document;delete global.location;}
+}
+const run=(f,p=payload)=>{
+  officeLogs.length=0;
+  const summary=JSON.parse(ctx.main(f.workbook,JSON.stringify(p)));
+  return summary.mailParts?readConsoleReceipt(p,officeLogs)?.receipt:summary;
+};
 let f=fixture();run(f,{isTest:true,requestId:uid(3)});assert.equal(f.events.length,0);assert.equal(Object.keys(f.sheets).length,1);
 let old=JSON.stringify(f.rows.slice(3));const receipt=run(f);assert.equal(receipt.row,123);assert.equal(receipt.registrationId,payload.registrationId);assert.equal(receipt.requestId,payload.requestId);
 assert.deepEqual(f.rows[2],f.rows[122]);assert.equal(JSON.stringify(f.rows.slice(3,122)),old);assert.equal(f.rows[122][21],8);assert.equal(f.rows[122][33],2);assert.match(f.rows[122][32],/Datakort x2/);
@@ -155,7 +170,7 @@ assert.match(mailed.mail.html,/A &lt; B &amp; &quot;quoted&quot;/);assert.match(
 run(f,{...payload,registrationId:uid(70),companyName:'A LATER SALE'});
 mailed=run(f,{...payload,includeMail:true,companyName:'A < B & "quoted"'});
 assert.equal(mailed.status,'already_registered');assert(!mailed.mail.html.includes('A LATER SALE'));assert.equal(f.rows.length,124);
-f=fixture();mailed=run(f,{...payload,includeMail:true});assert.equal(mailed.status,'registered');assert.equal(mailed.mail,undefined);assert.match(mailed.mailError,/mailudsnittet/);
+f=fixture();mailed=run(f,{...payload,includeMail:true});assert.equal(mailed.status,'registered');assert.match(mailed.mail.html,/<td>Business GO 25 GB 36 mdr\.<\/td>/);
 f=mailFormats(fixture());mailed=run(f,{isTest:true,includeMail:true});assert.equal(mailed.mail,undefined);assert.equal(f.events.length,0);
 f=mailFormats(older());f.rows[2][5]='Custom private heading';f.rows[9][5]='Unrelated cell';
 mailed=run(f,{...legacyPayload,includeMail:true});
@@ -169,7 +184,12 @@ const shiftedMail=mailed.mail;
 f=mailFormats(fixture());f.rows.shift();
 mailed=run(f,{...payload,includeMail:true});
 assert.match(mailed.mail.html,/<tr>(<td><\/td>){34}<\/tr>/);
-console.log('Mail snapshot: exact heading/sale rows, HTML escaping, colours, original archive on retry and independent formatting failure passed.');
+assert(officeLogs.length>2);
+assert(officeLogs.every(line=>line.length<5000));
+assert.equal(readConsoleReceipt({...payload,includeMail:true},officeLogs.slice(1)),null,'partial mail must not reach Outlook');
+assert.equal(readConsoleReceipt({...payload,requestId:uid(705)},officeLogs),null,'reject the preceding order receipt');
+assert.equal(readConsoleReceipt(payload,[...officeLogs].reverse()).receipt.mail.html,mailed.mail.html);
+console.log('Mail snapshot: exact heading/sale rows, bounded Office output, verified reassembly, HTML escaping, colours and formatting fallback passed.');
 if(process.argv.includes('--outlook-fixture')){
  f=mailFormats(fixture());
  const currentMail=run(f,{...payload,includeMail:true,orderNumber:'TEST-ONLY',companyName:'A & B <SAFE>'}).mail;

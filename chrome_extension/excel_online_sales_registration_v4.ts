@@ -34,31 +34,39 @@ function saleMailSnapshot(sheet: ExcelScript.Worksheet, headerRow: number, start
             rows.push("<tr>" + columns.map(() => "<td></td>").join("") + "</tr>");
             continue;
         }
-        const height = bounded(sheet.getRangeByIndexes(actualRow, startCol + columns[0], 1, 1).getFormat().getRowHeight(), 16, 400);
-        for (const c of columns) {
-            const range = sheet.getRangeByIndexes(actualRow, startCol + c, 1, 1);
-            const format = range.getFormat();
-            const font = format.getFont();
-            const name = /^[a-z0-9 _-]{1,80}$/i.test(font.getName() || "") ? font.getName() : "Calibri";
-            const fill = color(format.getFill().getColor(), "transparent");
-            const foreground = color(font.getColor(), "#000000");
-            const width = bounded(format.getColumnWidth(), 48, 800);
-            const size = bounded(font.getSize(), 11, 40);
-            const horizontal = String(format.getHorizontalAlignment()).toLowerCase();
-            const align = horizontal === "center" || horizontal === "centeracrossselection" ? "center" : horizontal === "right" ? "right" : horizontal === "left" ? "left" : typeof rawValues[r][c] === "number" ? "right" : "left";
-            const vertical = String(format.getVerticalAlignment()).toLowerCase();
-            const valign = vertical === "top" ? "top" : vertical === "bottom" ? "bottom" : "middle";
-            const borders: string[] = [];
-            const sides = [ExcelScript.BorderIndex.edgeTop, ExcelScript.BorderIndex.edgeRight, ExcelScript.BorderIndex.edgeBottom, ExcelScript.BorderIndex.edgeLeft];
-            const names = ["top", "right", "bottom", "left"];
-            for (let b = 0; b < sides.length; b++) {
-                const edge = format.getRangeBorder(sides[b]);
-                const style = String(edge.getStyle()).toLowerCase();
-                const line = style === "none" ? "none" : style.includes("dot") ? "dotted" : style.includes("dash") ? "dashed" : style === "double" ? "double" : "solid";
-                borders.push("border-" + names[b] + ":" + (line === "none" ? "none" : "0.75pt " + line + " " + color(edge.getColor(), "#000000")));
-            }
-            const css = "width:" + width + "pt;height:" + height + "pt;white-space:nowrap;padding:1px;text-align:" + align + ";vertical-align:" + valign + ";background-color:" + fill + ";color:" + foreground + ";font-family:" + name + ";font-size:" + size + "pt;font-weight:" + (font.getBold() ? "700" : "400") + ";" + borders.join(";");
-            cells.push('<td style="' + css + '">' + escape(texts[r][c] || "") + "</td>");
+      let height = 16;
+      try {
+          height = bounded(sheet.getRangeByIndexes(actualRow, startCol + columns[0], 1, 1).getFormat().getRowHeight(), 16, 400);
+      } catch { height = 16; }
+      for (const c of columns) {
+          const value = escape(texts[r][c] || "");
+          try {
+              const range = sheet.getRangeByIndexes(actualRow, startCol + c, 1, 1);
+              const format = range.getFormat();
+              const font = format.getFont();
+              const name = /^[a-z0-9 _-]{1,80}$/i.test(font.getName() || "") ? font.getName() : "Calibri";
+              const fill = color(format.getFill().getColor(), "transparent");
+              const foreground = color(font.getColor(), "#000000");
+              const width = bounded(format.getColumnWidth(), 48, 800);
+              const size = bounded(font.getSize(), 11, 40);
+              const horizontal = String(format.getHorizontalAlignment()).toLowerCase();
+              const align = horizontal === "center" || horizontal === "centeracrossselection" ? "center" : horizontal === "right" ? "right" : horizontal === "left" ? "left" : typeof rawValues[r][c] === "number" ? "right" : "left";
+              const vertical = String(format.getVerticalAlignment()).toLowerCase();
+              const valign = vertical === "top" ? "top" : vertical === "bottom" ? "bottom" : "middle";
+              const borders: string[] = [];
+              const sides = [ExcelScript.BorderIndex.edgeTop, ExcelScript.BorderIndex.edgeRight, ExcelScript.BorderIndex.edgeBottom, ExcelScript.BorderIndex.edgeLeft];
+              const names = ["top", "right", "bottom", "left"];
+              for (let b = 0; b < sides.length; b++) {
+                  const edge = format.getRangeBorder(sides[b]);
+                  const style = String(edge.getStyle()).toLowerCase();
+                  const line = style === "none" ? "none" : style.includes("dot") ? "dotted" : style.includes("dash") ? "dashed" : style === "double" ? "double" : "solid";
+                  borders.push("border-" + names[b] + ":" + (line === "none" ? "none" : "0.75pt " + line + " " + color(edge.getColor(), "#000000")));
+              }
+              const css = "width:" + width + "pt;height:" + height + "pt;white-space:nowrap;padding:1px;text-align:" + align + ";vertical-align:" + valign + ";background-color:" + fill + ";color:" + foreground + ";font-family:" + name + ";font-size:" + size + "pt;font-weight:" + (font.getBold() ? "700" : "400") + ";" + borders.join(";");
+              cells.push('<td style="' + css + '">' + value + "</td>");
+          } catch {
+              cells.push("<td>" + value + "</td>");
+          }
         }
         rows.push("<tr>" + cells.join("") + "</tr>");
     }
@@ -414,6 +422,20 @@ function main(workbook: ExcelScript.Workbook, payloadJson: string = '{"isTest":t
     const response = JSON.parse(registerSale(workbook, payloadJson)) as SaleReceipt;
     response.requestId = request.requestId || "";
     const encoded = JSON.stringify(response);
-    console.log("PROVITRACKER_RESULT:" + encoded);
-    return encoded;
+    const mail = response.mail;
+    if (!mail) {
+        console.log("PROVITRACKER_RESULT:" + encoded);
+        return encoded;
+    }
+    delete response.mail;
+    const mailJson = JSON.stringify(mail);
+    const partSize = 2048;
+    const mailParts = Math.ceil(mailJson.length / partSize);
+    for (let index = 0; index < mailParts; index++) {
+        const data = mailJson.slice(index * partSize, (index + 1) * partSize);
+        console.log("PROVITRACKER_MAIL:" + JSON.stringify({ requestId: response.requestId, index, data }));
+    }
+    const summary = JSON.stringify({ ...response, mailParts });
+    console.log("PROVITRACKER_RESULT:" + summary);
+    return summary;
 }

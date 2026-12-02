@@ -369,7 +369,7 @@ function connect() {
       const key='masterScript.'+identity,saved=(await chrome.storage.local.get(key))[key];
       const managed=/^ProviTrackerAutoV4_[0-9a-f]{10}$/.test(saved?.name || '');
       job.scriptName=managed?saved.name:'ProviTrackerSalesRegistrationV4';
-      if(job.type==='install' || (job.type==='register' && managed)){
+      if(job.type==='install' || (job.type==='register' && (managed || job.registration.includeMail===true))){
         const response=await fetch(chrome.runtime.getURL('excel_online_sales_registration_v4.ts'));
         if(!response.ok)throw Error('Missing packaged script');
         job.source=await response.text();

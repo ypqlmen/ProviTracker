@@ -424,6 +424,10 @@ def native_main(origin):
                 result['success'] = success
                 if success and request.get('registration',{}).get('includeMail') is True:
                     if valid_mail_snapshot(message.get('mail'),message,request['registration']):result['mail']=message['mail']
+                    elif message.get('mailError') in (
+                        'Salget er registreret, men mailudsnittet kunne ikke hentes. Kontrollér masterarket og prøv mailen igen.',
+                        'Excel bekræftede salget, men sendte ikke hele mailtabellen tilbage.'
+                    ):result['mailError']=message['mailError']
                     else:result['mailError']='Salget er registreret, men mailudsnittet kunne ikke bekræftes. Prøv mailen igen.'
             if request.get('type') in {'install','register'} and isinstance(message.get('diagnostics'),dict): result['diagnostics']=safe_setup_report(message.get('diagnostics'))
             result['background'] = message.get('background') is True

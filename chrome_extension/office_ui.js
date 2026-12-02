@@ -159,14 +159,35 @@ export function officeStep(phase, payloadJson, scriptName = 'ProviTrackerSalesRe
     return report({filled:true});
   }
   if (phase === 'receipt' && /\/index\.html$/.test(location.pathname) && named) {
+    let receipt, scriptError;
+    const parts = new Map();
     for (const item of document.querySelectorAll('[role="listitem"]')) {
       const value=item.textContent || '';
-      const match=value.match(/PROVITRACKER_RESULT:\s*(\{[^\n]*\})/);
+      const match=value.match(/PROVITRACKER_(RESULT|MAIL):\s*(\{[^\r\n]*\})/);
       if (match) {
-        try { const receipt=JSON.parse(match[1]); if(receipt.requestId===JSON.parse(payloadJson).requestId) return {receipt}; } catch {}
+        try {
+          const entry=JSON.parse(match[2]);
+          if(entry.requestId!==requestId)continue;
+          if(match[1]==='RESULT')receipt=entry;
+          else if(Number.isInteger(entry.index) && entry.index>=0 && entry.index<128 && typeof entry.data==='string' && entry.data.length<=2048){
+            if(!parts.has(entry.index))parts.set(entry.index,entry.data);
+            else if(parts.get(entry.index)!==entry.data)parts.set(entry.index,null);
+          }
+        } catch {}
       }
-      if (/^(Fejl:|Error:)/.test(value.trim())) return {error:value.trim().slice(0,500)};
+      if (/^(Fejl:|Error:)/.test(value.trim())) scriptError=value.trim().slice(0,500);
     }
+    if(!receipt)return scriptError?{error:scriptError}:null;
+    if(!receipt.mailParts)return {receipt};
+    if(Number.isInteger(receipt.mailParts) && receipt.mailParts>0 && receipt.mailParts<=128){
+      const complete=Array.from({length:receipt.mailParts},(_,index)=>parts.get(index));
+      if(complete.every(part=>typeof part==='string'))try{
+        return {receipt:{...receipt,mail:JSON.parse(complete.join(''))}};
+      }catch{}
+    }
+    state.mailReceiptSince ??= Date.now();
+    if(Date.now()-state.mailReceiptSince<8000)return null;
+    return {receipt:{...receipt,mailError:'Excel bekræftede salget, men sendte ikke hele mailtabellen tilbage.'}};
   }
   return null;
 }

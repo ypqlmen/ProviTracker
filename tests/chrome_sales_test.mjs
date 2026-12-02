@@ -24,14 +24,22 @@ function fixture({existingDialog=false,reverts=0,wrongDialog=false,waiting=null,
  {frameId:3,parentFrameId:1,url:'https://fa000000043.mro1cdnstorage.public.onecdn.static.microsoft/x/sdx/fa000000043/1/en-us_web/dialog.html'},
  {frameId:4,parentFrameId:0,url:'https://fa000000043.mro1cdnstorage.public.onecdn.static.microsoft/x/sdx/fa000000043/1/en-us_web/index.html'}];
  let clock=0;
- vm.runInNewContext(source,{workbookIdentity,traceStep,diagnosticReport,failureReason,officeStep,validReceipt,URL,Date:{now:()=>clock},
+ const installStep=()=>{};
+ vm.runInNewContext(source,{workbookIdentity,traceStep,diagnosticReport,failureReason,officeStep,installStep,validReceipt,URL,crypto,TextEncoder,Date:{now:()=>clock},
+ fetch:async()=>({ok:true,text:async()=>fs.readFileSync('chrome_extension/excel_online_sales_registration_v4.ts','utf8')}),
  setInterval:fn=>{intervals.push(fn);return fn},clearInterval(){},setTimeout:fn=>{timeouts.push(fn);return fn},clearTimeout(){},
- chrome:{runtime:{getManifest:()=>({version}),reload:()=>calls.push('reload'),connectNative:()=>port,onMessage:event(),onStartup:event(),onInstalled:event()},
+ chrome:{runtime:{getManifest:()=>({version}),getURL:path=>path,reload:()=>calls.push('reload'),connectNative:()=>port,onMessage:event(),onStartup:event(),onInstalled:event()},
  storage:{local:{get:async key=>({[key]:typeof stored==='undefined'?undefined:stored[key]}),set:async data=>Object.assign(stored,data)},session:{get:async key=>({[key]:stored[key]}),set:async values=>Object.assign(stored,values),remove:async key=>delete stored[key]}},
  tabs:{onUpdated:{addListener:fn=>updated=fn},onRemoved:{addListener:fn=>removed=fn},query:async()=>[{id:7,url,autoDiscardable:true,frozen,discarded}],get:async()=>({id:7,url:currentUrl,active:false,frozen,discarded}),sendMessage:async()=>{},update:async(id,value)=>{assert.equal(id,7);assert.equal(Object.keys(value).join(','),'autoDiscardable','never activate, reload or navigate the workbook');calls.push({protection:value.autoDiscardable});}},
  webNavigation:{getAllFrames:async()=>frames.filter(f=>f.frameId!==3 || dialog)},scripting:{executeScript:async input=>{
  if(input.func?.name==='keepDocumentAwake')return [{result:{supported:true,held:true}}];
  if(input.files)return [{result:{sheet:'Salg ÆØÅ',origin:'https://euc-excel.officeapps.live.com'}}];
+ if(input.func===installStep){
+   const [phase,,script]=input.args;
+   assert.match(script,/^ProviTrackerAutoV4_[0-9a-f]{10}$/);
+   phases.push(phase);
+   return [{result:{installed:true}}];
+ }
  assert.equal(input.func,officeStep);assert(!input.target.frameIds.includes(4),'pane outside verified Excel parent excluded');
  const phase=input.args[0],request=JSON.parse(input.args[1]);
  if(phase===hangAt)return await new Promise(()=>{});
@@ -75,5 +83,12 @@ assert(f.stored.lastFailure.events.some(e=>e.defaultTest===true && e.fields===1)
 assert(!JSON.stringify(f.stored.lastFailure).includes('SECRET'));
 const failedLog=JSON.stringify(f.stored.lastFailure);await f.native({type:'probe',requestId:'read-only',workbookUrl:url});assert.equal(JSON.stringify(f.stored.lastFailure),failedLog,'successful probes preserve failure evidence');
 console.log('Chrome sale transport: setup, fresh receipt identity, background tab, changed workbook, permitted pane and deferred updates passed.');
+
+f=fixture();
+await f.native({type:'register',requestId:'request-a',workbookUrl:url,registration:{...registration,includeMail:true}});
+for(let i=0;i<16&&!f.calls.some(m=>m.type==='result');i++)await f.tick();
+assert(f.phases.includes('install-open'),'mail must use the current managed Office script even after manual setup');
+assert.equal(f.calls.at(-1).status,'registered');
+assert.equal(f.stored['masterScript.'+workbookIdentity(url)].name.startsWith('ProviTrackerAutoV4_'),true);
 
 f=fixture();await f.native({type:'register',requestId:'request-a',workbookUrl:url,registration});f.close();assert.match(f.calls.at(-1).error,/lukket/,'Closed workbook releases the pending job');
