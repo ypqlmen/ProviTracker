@@ -3,9 +3,9 @@
   <channel>
     <title>Provi Tracker Updates</title>
     <item>
-      <title>Version 2.0.9</title>
-      <pubDate>Thu, 26 Nov 2026 19:03:15 +0000</pubDate>
-      <enclosure url="https://github.com/ypqlmen/ProviTracker/releases/download/autoupdate/ProviBeregnerSetup-2.0.9.exe" length="230621468" sparkle:version="20009" sparkle:shortVersionString="2.0.9" sparkle:installerArguments="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS" provi:zipUrl="https://github.com/ypqlmen/ProviTracker/releases/download/autoupdate/ProviTrackerUpdate-2.0.9.zip" provi:zipLength="230179018" provi:zipSha256="5bc3b77999a65c607ef2b04dc73feab3982c07989da9fa29ad6a1a10170767d5" type="application/octet-stream" />
+      <title>Version 2.0.10</title>
+      <pubDate>Wed, 02 Dec 2026 18:26:59 +0000</pubDate>
+      <enclosure url="https://github.com/ypqlmen/ProviTracker/releases/download/autoupdate/ProviBeregnerSetup-2.0.10.exe" length="230615998" sparkle:version="20010" sparkle:shortVersionString="2.0.10" sparkle:installerArguments="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS" provi:zipUrl="https://github.com/ypqlmen/ProviTracker/releases/download/autoupdate/ProviTrackerUpdate-2.0.10.zip" provi:zipLength="230173624" provi:zipSha256="1bb7e6200b41e9f2e7a891316048aa9a74952311a2d8fc28118f7254848815c0" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
