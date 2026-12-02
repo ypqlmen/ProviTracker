@@ -1,8 +1,8 @@
 {
-  "version": "2.0.9",
-  "build_version": 20009,
-  "run_id": 45879075877,
-  "source_sha": "5040c264d0bf0ef73310dcbb99ce5f339b128070",
-  "artifact_id": 15147340062,
-  "release_notes": "- Windows-installationen frigør Provi Trackers Chrome-hjælper før opdatering. Chrome og de åbne faner kan forblive åbne.\n- Chrome-udvidelsen opdateres automatisk fra 0.1.28 til 0.1.29 og beholder sit udvidelses-ID og sine tilladelser."
+  "version": "2.0.10",
+  "build_version": 20010,
+  "run_id": 46935728072,
+  "source_sha": "e0eb9e97c47a425b6e0e42fe4dd2ee5afad317ee",
+  "artifact_id": 15638816107,
+  "release_notes": "- Nye ordrer overfører hele den verificerede mailtabel fra Excel til Provi Tracker, før automatisk afsendelse starter.\n- Outlook genbruger en aktiv session i baggrunden og åbner om nødvendigt en baggrundsfane, hvis den eksisterende fane er i dvale.\n- Opdaterer Chrome-udvidelsen til 0.1.30."
 }
